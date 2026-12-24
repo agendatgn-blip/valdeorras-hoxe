@@ -20,7 +20,7 @@ Analiza esta noticia y responde SOLO con un JSON con estas claves:
 - relevante: true si trata de la comarca de Valdeorras (O Barco, A Rúa, O Bolo, Carballeda, Larouco, Petín, Rubiá, A Veiga, Vilamartín) o de sus vecinos; si no, false.
 - municipi: uno de {mun}
 - tema: uno de {tem}
-- resum: dos frases en catalán, reescritas, sin copiar.
+- resum: dos frases en gallego normativo (RAG), claras, reescritas, sin copiar.
 - puntuacio: entero 0-5 según el interés para Instagram de la gente de Valdeorras (0 si no es relevante). Sube si es útil, cercana, emotiva o si la publica un diario estatal.
 
 MEDIO: {mitja}
