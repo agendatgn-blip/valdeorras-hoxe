@@ -1,9 +1,13 @@
-"""Workflow 3 · Producció: per a cada notícia "Escollida", la IA escriu titular, text i copy en gallec
-(amb SEO, GEO i AEO), es dibuixa la imatge i tot passa a "Per aprovar" i arriba per Telegram."""
+"""Workflow 3 · Producció.
+1) Llegeix els botons que l'editor ha premut a Telegram (✅ Publicar / ❌ Descartar) i ho passa a Notion.
+2) Per a cada notícia "Escollida", la IA escriu titular, text i copy en gallec (amb SEO, GEO i AEO),
+   es dibuixa la imatge, passa a "Per aprovar" i t'arriba per Telegram llesta per publicar."""
+import json
 import os
 from pathlib import Path
 
-from common import article_text, gemini_json, notion_query, notion_update, rich, tg_photo, tg_text, txt
+from common import (_tg, article_text, chat_editor, chat_principal, gemini_json, notion_get, notion_query,
+                    notion_update, rich, tg_document, tg_text, txt)
 from config import NOM_COMPLET, TEMA_GL
 from render import render_post
 
@@ -44,8 +48,53 @@ def copy_de(ia, municipi_complet, mitja):
             f"{tags}")
 
 
+def llegeix_tries():
+    """Processa els botons premuts i els /start pendents a Telegram (Telegram els guarda 24 h)."""
+    r = _tg("getUpdates", data={"timeout": 0, "allowed_updates": json.dumps(["callback_query", "message"])})
+    if not r or not r.get("ok") or not r.get("result"):
+        return
+    updates = r["result"]
+    permesos = {str(c) for c in (chat_principal(), chat_editor()) if c}
+    for u in updates:
+        m = u.get("message")
+        if m and (m.get("text") or "").startswith("/start"):
+            tg_text(f"Ola! O teu número de chat é: {m['chat']['id']}\n"
+                    "Pásallo a quen xestiona Valdeorras Hoxe.", chat=m["chat"]["id"])
+            print("/start de", m["chat"]["id"])
+            continue
+        cq = u.get("callback_query")
+        if not cq:
+            continue
+        qui, dada = str(cq["from"]["id"]), cq.get("data") or ""
+        if qui not in permesos or ":" not in dada:
+            print("Botó ignorat (persona no autoritzada o dada estranya):", qui)
+            continue
+        accio, pid = dada.split(":", 1)
+        try:
+            estat = txt(notion_get(pid), "Estat")
+        except Exception as e:
+            print("No trobo la notícia a Notion:", pid, e)
+            continue
+        if estat in ("Nova", "Escollida", "Descartada"):
+            nou = "Escollida" if accio == "e" else "Descartada"
+            notion_update(pid, {"Estat": {"select": {"name": nou}}})
+            resposta = "✅ Escollida: o post está en camiño" if nou == "Escollida" else "❌ Descartada"
+        else:
+            resposta = f"Esta xa está en «{estat}»"
+        print("Botó:", resposta, pid)
+        _tg("answerCallbackQuery", data={"callback_query_id": cq["id"], "text": resposta})
+        msg = cq.get("message")
+        if msg:
+            _tg("editMessageText", data={"chat_id": msg["chat"]["id"], "message_id": msg["message_id"],
+                                         "text": (msg.get("text", "") + "\n\n" + resposta)[:4000],
+                                         "disable_web_page_preview": True})
+    # Confirma a Telegram que ja estan llegits, perquè no es tornin a processar
+    _tg("getUpdates", data={"offset": updates[-1]["update_id"] + 1, "timeout": 0})
+
+
 def main():
     repo = os.environ.get("GITHUB_REPOSITORY", "USUARI/valdeorras-hoxe")
+    llegeix_tries()
     pagines = notion_query({"page_size": 10, "filter": {"property": "Estat", "select": {"equals": "Escollida"}}})
     print(f"{len(pagines)} notícies escollides")
     for p in pagines:
@@ -76,8 +125,11 @@ def main():
             "Imatge": {"url": f"https://raw.githubusercontent.com/{repo}/main/images/{pid}.png"},
             "Estat": {"select": {"name": "Per aprovar"}},
         })
-        tg_photo(img_path, f"🟡 Para aprobar · {ia.get('titular', '')}")
-        tg_text(copy + "\n\n— Texto alternativo —\n" + ia.get("alt", ""))
+        # Al teu xat, en 3 missatges: imatge a qualitat completa, copy sol (per copiar i enganxar) i text alternatiu
+        tg_document(img_path, f"📲 Listo para publicar · {ia.get('titular', '')}")
+        tg_text(copy)
+        if ia.get("alt"):
+            tg_text("Texto alternativo (Instagram → Configuración avanzada → Accesibilidad):\n" + ia["alt"])
         print("Fet:", ia.get("titular"))
 
 

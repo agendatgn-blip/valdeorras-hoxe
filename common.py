@@ -39,6 +39,12 @@ def notion_create(props):
     time.sleep(0.4)
 
 
+def notion_get(page_id):
+    r = requests.get(f"https://api.notion.com/v1/pages/{page_id}", headers=NOTION_H, timeout=30)
+    r.raise_for_status()
+    return r.json()
+
+
 def notion_update(page_id, props):
     r = requests.patch(f"https://api.notion.com/v1/pages/{page_id}", headers=NOTION_H,
                        json={"properties": props}, timeout=30)
@@ -101,25 +107,58 @@ def gemini_json(prompt, tries=3):
 
 
 # ---------- Telegram ----------
+def chat_principal():
+    """El teu xat: hi arriben els posts acabats i els avisos d'error."""
+    return os.environ.get("TELEGRAM_CHAT_ID")
+
+
+def chat_editor():
+    """El xat de qui escull les notícies. Si encara no està posat, fa servir el principal."""
+    return os.environ.get("TELEGRAM_CHAT_ID_EDITORA") or chat_principal()
+
+
 def _tg(method, **kw):
+    """Crida l'API de Telegram. Retorna la resposta en JSON (o None si falla)."""
     token = os.environ.get("TELEGRAM_BOT_TOKEN")
     if not token:
-        print("(sense Telegram)", kw.get("data", {}).get("text", "")[:200])
-        return
-    r = requests.post(f"https://api.telegram.org/bot{token}/{method}", timeout=60, **kw)
+        print("(sense Telegram)", str(kw.get("data", {}).get("text", ""))[:200])
+        return None
+    try:
+        r = requests.post(f"https://api.telegram.org/bot{token}/{method}", timeout=60, **kw)
+    except Exception as e:
+        print("Telegram no respon:", e)
+        return None
     if not r.ok:
-        print("Telegram error:", r.text)
+        print("Telegram error:", r.text[:300])
+    try:
+        return r.json()
+    except Exception:
+        return None
 
 
-def tg_text(text):
-    _tg("sendMessage", data={"chat_id": os.environ.get("TELEGRAM_CHAT_ID"), "text": text,
-                             "disable_web_page_preview": True})
+def tg_text(text, chat=None):
+    return _tg("sendMessage", data={"chat_id": chat or chat_principal(), "text": text[:4000],
+                                    "disable_web_page_preview": True})
 
 
-def tg_photo(path, caption=""):
+def tg_botons(text, botons, chat=None):
+    """Missatge amb botons. botons = [[("Text", "dada"), ...], ...] (una llista per fila)."""
+    teclat = {"inline_keyboard": [[{"text": t, "callback_data": d} for t, d in fila] for fila in botons]}
+    return _tg("sendMessage", data={"chat_id": chat or chat_principal(), "text": text[:4000],
+                                    "disable_web_page_preview": True, "reply_markup": json.dumps(teclat)})
+
+
+def tg_photo(path, caption="", chat=None):
     with open(path, "rb") as f:
-        _tg("sendPhoto", data={"chat_id": os.environ.get("TELEGRAM_CHAT_ID"), "caption": caption[:1000]},
-            files={"photo": f})
+        return _tg("sendPhoto", data={"chat_id": chat or chat_principal(), "caption": caption[:1000]},
+                   files={"photo": f})
+
+
+def tg_document(path, caption="", chat=None):
+    """Envia la imatge com a fitxer: arriba sense comprimir, a qualitat completa per a Instagram."""
+    with open(path, "rb") as f:
+        return _tg("sendDocument", data={"chat_id": chat or chat_principal(), "caption": caption[:1000]},
+                   files={"document": f})
 
 
 # ---------- Utilitats ----------
