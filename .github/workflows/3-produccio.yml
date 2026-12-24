@@ -17,6 +17,7 @@ jobs:
       GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      TELEGRAM_CHAT_ID_EDITORA: ${{ secrets.TELEGRAM_CHAT_ID_EDITORA }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
