@@ -1,0 +1,20 @@
+name: 0 · Manteniment
+# Cada mes torna a activar els workflows programats perquè GitHub no els aturi per inactivitat (60 dies sense canvis).
+on:
+  schedule:
+    - cron: "0 9 1 * *"
+  workflow_dispatch:
+permissions:
+  actions: write
+jobs:
+  manteniment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Mantén actius els workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for wf in 0-manteniment.yml 1-captura.yml 2-avis.yml 3-produccio.yml; do
+            gh api -X PUT "repos/${{ github.repository }}/actions/workflows/$wf/enable" && echo "Actiu: $wf"
+          done
