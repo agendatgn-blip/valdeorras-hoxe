@@ -18,7 +18,7 @@ NON inventes nada: nin datas, nin cifras, nin nomes que non estean na noticia. R
 Responde SÓ cun JSON con estas claves:
 - titular: titular para a imaxe, máximo 70 caracteres, directo, sen punto final.
 - texto: 2-3 frases que contan o esencial. A primeira responde quen, que e onde (AEO).
-- hype: texto da segunda imaxe do carrusel, máximo 240 caracteres: 2 frases que contan o máis interesante e por que lle importa a quen vive en Valdeorras. Con datos concretos da noticia, sen exclamacións nin frases baleiras.
+- hype: texto da segunda imaxe do carrusel, máximo 240 caracteres: 2 frases que contan o máis interesante e por que lle importa a quen vive en Valdeorras. Con datos concretos da noticia, sen exclamacións nin frases baleiras. NON repitas nin parafrasees o titular: quen le isto xa viu o titular na primeira imaxe, así que comeza directamente polo dato novo (a causa, o contexto, a consecuencia ou o detalle máis curioso).
 - lugar: lugar concreto onde pasa, se a noticia o di (ex. "Paseo do Malecón"); se non, "".
 - cando: data ou hora do evento SÓ se a noticia a di (ex. "sábado 14 de xuño"); se non, "".
 - emoji: un emoji que represente o tema.
