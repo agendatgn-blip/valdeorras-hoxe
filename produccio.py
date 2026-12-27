@@ -6,10 +6,10 @@ import json
 import os
 from pathlib import Path
 
-from common import (_tg, article_text, chat_editor, chat_principal, gemini_json, notion_get, notion_query,
-                    notion_update, rich, tg_document, tg_text, txt)
+from common import (_tg, article_image, article_text, chat_editor, chat_principal, gemini_json, notion_get,
+                    notion_query, notion_update, rich, tg_album, tg_document, tg_text, txt)
 from config import NOM_COMPLET, TEMA_GL
-from render import render_post
+from render import render_hype, render_portada
 
 PROMPT = """Eres redactor de Valdeorras Hoxe, medio dixital de noticias locais da comarca de Valdeorras (Ourense, Galicia).
 Escribe SEMPRE en galego normativo (RAG), claro e próximo, tratando de ti. Sen castelanismos. Topónimos oficiais.
@@ -18,6 +18,7 @@ NON inventes nada: nin datas, nin cifras, nin nomes que non estean na noticia. R
 Responde SÓ cun JSON con estas claves:
 - titular: titular para a imaxe, máximo 70 caracteres, directo, sen punto final.
 - texto: 2-3 frases que contan o esencial. A primeira responde quen, que e onde (AEO).
+- hype: texto da segunda imaxe do carrusel, máximo 240 caracteres: 2 frases que contan o máis interesante e por que lle importa a quen vive en Valdeorras. Con datos concretos da noticia, sen exclamacións nin frases baleiras.
 - lugar: lugar concreto onde pasa, se a noticia o di (ex. "Paseo do Malecón"); se non, "".
 - cando: data ou hora do evento SÓ se a noticia a di (ex. "sábado 14 de xuño"); se non, "".
 - emoji: un emoji que represente o tema.
@@ -102,8 +103,9 @@ def main():
         municipi = txt(p, "Municipi") or "Comarca"
         tema = txt(p, "Tema") or ""
         mitja = txt(p, "Mitjà") or "medio local"
+        enllac = txt(p, "Enllaç")
         dades = dict(municipi=municipi, tema=tema, mitja=mitja, titol=txt(p, "Títol"),
-                     resum=txt(p, "Resum"), cos=article_text(txt(p, "Enllaç")) or "(non dispoñible)")
+                     resum=txt(p, "Resum"), cos=article_text(enllac) or "(non dispoñible)")
         try:
             ia = gemini_json(PROMPT.format(**dades))
         except Exception as e:
@@ -115,7 +117,12 @@ def main():
         if len(etiqueta) > 34:
             etiqueta = f"{municipi if municipi != 'Comarca' else 'Valdeorras'} · {TEMA_GL.get(tema, 'ACTUALIDADE')}"
         img_path = Path("images") / f"{pid}.png"
-        render_post(ia.get("titular") or dades["titol"], etiqueta, mitja, img_path)
+        img2_path = Path("images") / f"{pid}_2.png"
+        foto = article_image(enllac)
+        print("  foto da noticia:", "si" if foto else "non (fondo liso)")
+        render_portada(ia.get("titular") or dades["titol"], etiqueta, mitja, foto, img_path)
+        lloc = ", ".join(x for x in [ia.get("lugar"), municipi_complet] if x)
+        render_hype(ia.get("hype") or ia.get("texto", ""), [("Cando", ia.get("cando", "")), ("Onde", lloc)], img2_path)
         copy = copy_de(ia, municipi_complet, mitja)
 
         notion_update(pid, {
@@ -125,8 +132,11 @@ def main():
             "Imatge": {"url": f"https://raw.githubusercontent.com/{repo}/main/images/{pid}.png"},
             "Estat": {"select": {"name": "Per aprovar"}},
         })
-        # Al teu xat, en 3 missatges: imatge a qualitat completa, copy sol (per copiar i enganxar) i text alternatiu
-        tg_document(img_path, f"📲 Listo para publicar · {ia.get('titular', '')}")
+        # Al teu xat: les 2 imatges juntes a qualitat completa, copy sol (per copiar i enganxar) i text alternatiu
+        r = tg_album([img_path, img2_path], f"📲 Listo para publicar (carrusel de 2) · {ia.get('titular', '')}")
+        if not r or not r.get("ok"):
+            tg_document(img_path, f"📲 1/2 · {ia.get('titular', '')}")
+            tg_document(img2_path, "📲 2/2")
         tg_text(copy)
         if ia.get("alt"):
             tg_text("Texto alternativo (Instagram → Configuración avanzada → Accesibilidad):\n" + ia["alt"])

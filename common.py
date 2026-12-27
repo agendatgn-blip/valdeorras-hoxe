@@ -154,6 +154,22 @@ def tg_photo(path, caption="", chat=None):
                    files={"photo": f})
 
 
+def tg_album(paths, caption="", chat=None):
+    """Envia diverses imatges juntes com a fitxers (qualitat completa), en ordre: 1, 2..."""
+    media, files = [], {}
+    for i, p in enumerate(paths):
+        files[f"f{i}"] = open(p, "rb")
+        media.append({"type": "document", "media": f"attach://f{i}"})
+    if caption:
+        media[-1]["caption"] = caption[:1000]
+    try:
+        return _tg("sendMediaGroup", data={"chat_id": chat or chat_principal(), "media": json.dumps(media)},
+                   files=files)
+    finally:
+        for f in files.values():
+            f.close()
+
+
 def tg_document(path, caption="", chat=None):
     """Envia la imatge com a fitxer: arriba sense comprimir, a qualitat completa per a Instagram."""
     with open(path, "rb") as f:
@@ -167,6 +183,27 @@ def norm(t):
     t = unicodedata.normalize("NFD", (t or "").lower())
     t = "".join(c for c in t if unicodedata.category(c) != "Mn")
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]", "", t)).strip()
+
+
+def article_image(url):
+    """Baixa la foto principal de la notícia (og:image). Torna els bytes, o None si no n'hi ha."""
+    if not url or "news.google.com" in url:
+        return None
+    ua = {"User-Agent": "Mozilla/5.0 (ValdeorrasHoxe bot)"}
+    try:
+        html = requests.get(url, timeout=20, headers=ua).text
+        m = (re.search(r'<meta[^>]+property=["\']og:image(?::url)?["\'][^>]+content=["\']([^"\']+)', html, re.I)
+             or re.search(r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:image', html, re.I)
+             or re.search(r'<meta[^>]+name=["\']twitter:image["\'][^>]+content=["\']([^"\']+)', html, re.I))
+        if not m:
+            return None
+        from urllib.parse import urljoin
+        img = requests.get(urljoin(url, m.group(1).replace("&amp;", "&")), timeout=20, headers=ua)
+        if img.ok and img.headers.get("content-type", "").startswith("image"):
+            return img.content
+    except Exception as e:
+        print("Sen foto:", e)
+    return None
 
 
 def article_text(url, max_chars=4000):
